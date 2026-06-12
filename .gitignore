@@ -1,0 +1,10 @@
+# Ignorar todo o conteúdo
+_input-xmls/*
+_output-xmls/*
+
+# Manter a pasta no repositório
+!_input-xmls/.gitkeep
+!_output-xmls/.gitkeep
+
+# Ignorar settings local
+/.claude/settings.local.json
