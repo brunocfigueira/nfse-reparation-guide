@@ -28,19 +28,20 @@ Recebe XMLs de NFS-e, detecta erros técnicos e de negócio, infere dados obriga
 
 ```
 dp-agent-nfse-filler/
-├── _input-xmls/          ← XMLs originais a analisar (NUNCA modificados)
-├── _output-xmls/         ← XMLs corrigidos gerados pelo sistema
+├── _input-xmls/              ← XMLs originais a analisar (NUNCA modificados)
+├── _output-xmls/             ← XMLs corrigidos gerados pelo sistema
+├── _output-unknown-files/    ← XMLs não identificados como NFS-e (avaliação humana)
 ├── .claude/
-│   ├── ORCHESTRATOR.md   ← Pipeline de 7 passos
-│   ├── agents/           ← Especialista NFS-e
-│   ├── rules/            ← Regras de correção e paths obrigatórios
-│   ├── skills/           ← Validador e Corretor XML
-│   ├── hooks/            ← Pré-análise de encoding
-│   ├── memories/         ← Memória de modelos já analisados
-│   ├── harness/          ← Casos de teste end-to-end
-│   └── scripts/          ← Scripts Python gerados para lote
-├── AGENTS.md             ← Documentação completa do sistema
-└── CLAUDE.md             ← Índice de configuração do Claude Code
+│   ├── ORCHESTRATOR.md       ← Pipeline de 10 passos
+│   ├── agents/               ← Especialista NFS-e
+│   ├── rules/                ← Regras de correção e paths obrigatórios
+│   ├── skills/               ← Classificador, Validador e Corretor XML
+│   ├── hooks/                ← Pré-análise de encoding
+│   ├── memories/             ← Memória de modelos já analisados
+│   ├── harness/              ← Casos de teste end-to-end
+│   └── scripts/              ← Scripts Python gerados para lote
+├── AGENTS.md                 ← Documentação completa do sistema
+└── CLAUDE.md                 ← Índice de configuração do Claude Code
 ```
 
 **Regra de ouro:** `_input-xmls/` é somente leitura. O sistema grava o resultado em `_output-xmls/` com o mesmo nome de arquivo. Os originais permanecem intactos.
@@ -74,33 +75,43 @@ Neste caso o output é apresentado na conversa — nenhum arquivo é lido ou gra
 ## Pipeline de execução
 
 ```
-XML de entrada
+[uma vez por sessão]
+Passo 0 — Sincronização Git
+     │
+     ▼ [por arquivo]
+Passo 1 — Classificação Obrigatória ⚠ SEMPRE (TagScorerEngine, 16 layouts)
+     │ is_nfse: false ──▶ _output-unknown-files/ + aviso ao usuário
+     │ is_nfse: true
+     ▼
+Passo 2 — Carregar memória de modelos conhecidos
      │
      ▼
-Passo 0 — Carregar memória de modelos conhecidos
+Passo 3 — Pré-análise (encoding, estrutura mínima)
+     │ H4 falhou?
+     ├── sim ──▶ Passo 3.1 — Reconfirmação de Layout (reutiliza resultado Passo 1)
+     │                 │ NFSe_CONFIRMADA/PROVAVEL → continua
+     ▼◀────────────────┘
+Passo 4 — Validação técnica + negócio
      │
      ▼
-Passo 1 — Pré-análise (encoding, estrutura mínima)
+Passo 5 — Especialista NFS-e (campos ambíguos)
+Passo 5.1 — Pesquisa web (links no XML + fontes públicas)
+Passo 5.2 — Interação com usuário (campos irresolvíveis)
      │
      ▼
-Passo 2 — Validação técnica + negócio
+Passo 6 — Correção (único passo que modifica o XML)
      │
      ▼
-Passo 3 — Especialista NFS-e (campos ambíguos)
-Passo 3b — Pesquisa web (links no XML + fontes públicas)
-Passo 3c — Interação com usuário (campos irresolvíveis)
+Passo 7 — Gravação em _output-xmls/
      │
      ▼
-Passo 4 — Correção (único passo que modifica o XML)
+Passo 8 — Relatório final
      │
      ▼
-Passo 5 — Gravação em _output-xmls/
+Passo 9 — Atualizar memória de modelos
      │
      ▼
-Passo 6 — Relatório final
-     │
-     ▼
-Passo 7 — Atualizar memória de modelos
+Passo 10 — Commit e Push da Memória
 ```
 
 ---
@@ -109,11 +120,12 @@ Passo 7 — Atualizar memória de modelos
 
 Quando `_input-xmls/` contém 2 ou mais arquivos do mesmo modelo, o sistema ativa automaticamente o **modo lote**:
 
-1. Analisa o menor arquivo com o pipeline completo (resolve todos os campos irresolvíveis com o usuário)
-2. Gera um script Python em `.claude/scripts/fix_<modelo>.py` com as correções identificadas
-3. Apresenta o plano ao usuário e aguarda confirmação
-4. Executa o script para processar todos os demais arquivos
-5. Gera relatório consolidado
+1. **Fase 1 — Classificação Universal:** executa TagScorerEngine em TODOS os arquivos; move `NAO_NFSe` para `_output-unknown-files/`
+2. **Fase 2 — Análise Amostral:** analisa o menor arquivo com o pipeline completo (Passos 1–9); resolve todos os campos irresolvíveis com o usuário
+3. **Fase 3 — Geração de Script:** gera `.claude/scripts/fix_<modelo>.py` com as correções identificadas
+4. **Fase 4 — Aprovação:** apresenta o plano ao usuário e aguarda confirmação explícita
+5. **Fase 5 — Execução em Lote:** executa o script para processar todos os demais arquivos
+6. **Fase 6 — Relatório Consolidado:** gera relatório com resultado de cada arquivo
 
 ```bash
 python .claude/scripts/fix_<modelo>.py \
@@ -169,5 +181,5 @@ O sistema reconhece aliases de tags usados por diferentes prefeituras (ex: `cnpj
 ## Requisitos
 
 - [Claude Code](https://claude.ai/code) com acesso ao projeto
-- [Gemini](https://google-gemini.github.io/gemini-cli/) com acesso ao projeto
+- [Gemini Cli](https://google-gemini.github.io/gemini-cli/) com acesso ao projeto
 - Python 3.x (apenas para execução dos scripts de lote — stdlib apenas, sem pip)

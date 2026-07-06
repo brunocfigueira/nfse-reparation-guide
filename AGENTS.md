@@ -16,8 +16,9 @@ Receber um ou mais arquivos XML de NFS-e, detectar erros técnicos e de negócio
 
 ```
 nfse-reparation-guide/
-├── _input-xmls/    ← XMLs originais a analisar (NUNCA modificados)
-└── _output-xmls/   ← XMLs corrigidos gerados pelo sistema
+├── _input-xmls/              ← XMLs originais a analisar (NUNCA modificados)
+├── _output-xmls/             ← XMLs corrigidos gerados pelo sistema
+└── _output-unknown-files/    ← XMLs não identificados como NFS-e (avaliação humana)
 ```
 
 **Regra de ouro:** arquivos em `_input-xmls/` são somente leitura. O sistema grava o resultado corrigido em `_output-xmls/` com o mesmo nome de arquivo. Os originais permanecem intactos.
@@ -48,16 +49,22 @@ Analise este XML: <cole o XML aqui>
 Usuário submete XML
         │
         ▼
-  HOOK-PRE-ANALYSIS          ← verifica encoding, estrutura mínima
-        │ ok
+  SKILL-XML-CLASSIFIER  (Passo 1 — SEMPRE)  ← TagScorerEngine (16 layouts)
+        │ is_nfse: false ──▶ _output-unknown-files/ + aviso obrigatório
+        │ is_nfse: true
         ▼
-  SKILL-XML-VALIDATOR        ← detecta erros técnicos + negócio
+  HOOK-PRE-ANALYSIS     (Passo 3)           ← encoding, estrutura mínima
+        │
+        ├── H4 falhou ──▶ reutiliza resultado Passo 1 (Passo 3.1)
+        │                       │ NFSe_CONFIRMADA/PROVAVEL → continua
+        ▼◀──────────────────────┘
+  SKILL-XML-VALIDATOR        ← erros técnicos + negócio
         │ findings[]
         ▼
-  AGENT-SPECIALIST-NFSE      ← consulta para campos ambíguos
+  AGENT-SPECIALIST-NFSE      ← campos ambíguos
         │ context[]
         ▼
-  SKILL-XML-FIXER            ← aplica correções (único agente que modifica XML)
+  SKILL-XML-FIXER            ← único agente que modifica XML
         │
         ▼
   Relatório + XML corrigido
@@ -73,6 +80,7 @@ Estrutura de diretórios e componentes:
 | `.claude/agents/AGENT-SPECIALIST-NFSE.md` | Especialista NFS-e |
 | `.claude/rules/MANDATORY-PATHS.md` | Paths obrigatórios (aliases detalhados) |
 | `.claude/rules/CORRECTION-RULES.md` | Regras de correção (texto canônico) |
+| `.claude/skills/SKILL-XML-CLASSIFIER.md` | Classificador NFS-e — TagScorerEngine + 16 layouts |
 | `.claude/skills/SKILL-XML-VALIDATOR.md` | Validador |
 | `.claude/skills/SKILL-XML-FIXER.md` | Corretor |
 | `.claude/harness/HARNESS-NFSE.md` | Harness de testes |
@@ -236,11 +244,12 @@ Ative automaticamente quando `_input-xmls/` contiver 2 ou mais arquivos `.xml`.
 
 ### Fases
 
-1. **Análise amostral** — executar pipeline completo no menor arquivo (bytes). Resolver todos os campos irresolvíveis com o usuário antes de prosseguir.
-2. **Gerar script Python** — `.claude/scripts/fix_<modelo_snake_case>.py` com `inject_comments()` para anotações inline.
-3. **Aprovação** — apresentar ao usuário: correções, irresolvíveis, lista de arquivos. Aguardar confirmação explícita.
-4. **Execução** — `python .claude/scripts/fix_<modelo>.py --input _input-xmls/ --output _output-xmls/ --report _output-xmls/relatorio-lote.json --skip-existing`
-5. **Relatório consolidado** — total / corrigidos / review_needed / irresolvíveis / erros.
+1. **Classificação universal** — executar `SKILL-XML-CLASSIFIER.md` (TagScorerEngine) em TODOS os arquivos antes de qualquer processamento. Mover `NAO_NFSe` para `_output-unknown-files/` com aviso obrigatório. Só prosseguir com arquivos `is_nfse: true`.
+2. **Análise amostral** — executar pipeline completo no menor arquivo (bytes). Resolver todos os campos irresolvíveis com o usuário antes de prosseguir.
+3. **Gerar script Python** — `.claude/scripts/fix_<modelo_snake_case>.py` com `inject_comments()` para anotações inline.
+4. **Aprovação** — apresentar ao usuário: correções, irresolvíveis, lista de arquivos. Aguardar confirmação explícita.
+5. **Execução** — `python .claude/scripts/fix_<modelo>.py --input _input-xmls/ --output _output-xmls/ --report _output-xmls/relatorio-lote.json --skip-existing`
+6. **Relatório consolidado** — total / corrigidos / review_needed / irresolvíveis / erros.
 
 ### Interface CLI dos scripts gerados
 ```

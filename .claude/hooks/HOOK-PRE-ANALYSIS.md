@@ -107,7 +107,7 @@ Detecte caracteres de controle problemáticos antes da primeira tag:
 | Situação | Ação do Orchestrator |
 |---|---|
 | `ok: false` em H1 ou H2 | Interrompe. Retorna: "Não foi possível processar — o conteúdo fornecido não é um XML válido." |
-| `ok: false` em H4 | Interrompe. Retorna: "Este sistema processa apenas NFS-e brasileira. O XML fornecido não foi reconhecido como NFS-e." |
+| `ok: false` em H4 | **Não interrompe diretamente.** Orchestrator reutiliza resultado do Passo 1 (SKILL-XML-CLASSIFIER já executado obrigatoriamente). Se Classifier confirmou NFS-e (`is_nfse: true`) → continua via Passo 3.1. Se negou → arquivo já foi movido para `_output-unknown-files/` no Passo 1. |
 | `ok: false` em H5 | Interrompe. Retorna: "Problema de encoding detectado. Verifique o arquivo e re-salve como UTF-8 sem BOM." |
 | `warning` em H3 | Continua. Passa flag `bom_detected: true` para o Fixer. |
 | Todos `ok: true` sem warnings | Continua normalmente. |

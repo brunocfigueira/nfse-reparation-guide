@@ -11,11 +11,38 @@ Ative modo lote automaticamente quando:
 - Usuário solicitar processamento sem especificar um arquivo
 - `_input-xmls/` contiver 2 ou mais arquivos `.xml`
 
-Para arquivo único explícito (ex: `_input-xmls/nota-001.xml`) → execute pipeline normal, não modo lote.
+Para arquivo único explícito (ex: `_input-xmls/nota-001.xml`) → execute pipeline normal, não modo lote. A classificação ainda é obrigatória — executar como Passo 1 do ORCHESTRATOR antes do pipeline.
 
 ---
 
-## Fase 1 — Análise Amostral
+## Fase 1 — Classificação Universal ⚠ OBRIGATÓRIA
+
+**Execute antes de qualquer outra fase, em todos os arquivos do lote.**
+
+Para cada arquivo `.xml` em `_input-xmls/`, execute `SKILL-XML-CLASSIFIER.md` (TagScorerEngine).
+
+### Triagem dos resultados
+
+| Resultado | Ação |
+|---|---|
+| `is_nfse: true` | Arquivo entra no lote para processamento. |
+| `is_nfse: false` | Mover imediatamente para `_output-unknown-files/` (criar diretório se não existir). Não processa. |
+
+### Exibir ao usuário ao final da Fase 1
+
+```
+Classificação concluída:
+✓ NFS-e confirmadas: X arquivos → prosseguem para processamento
+✗ Não classificados como NFS-e: Y arquivos → movidos para _output-unknown-files/
+
+[Se Y > 0, exibir aviso obrigatório conforme SKILL-XML-CLASSIFIER.md Seção 5]
+```
+
+Se após a Fase 1 nenhum arquivo restar (`is_nfse: true` = 0) → **encerrar**. Informar usuário. Não prosseguir.
+
+---
+
+## Fase 2 — Análise Amostral
 
 ### Seleção do arquivo amostral
 
@@ -25,21 +52,22 @@ Escolha o arquivo amostral com esta prioridade:
 
 ### Execução
 
-Execute o pipeline completo (Passos 0–7 do ORCHESTRATOR) no arquivo amostral:
-- Passo 0: carregar memória
-- Passo 1: pré-análise
-- Passo 2: validação
-- Passo 3 + 3b + 3c: especialista + pesquisa web + interação com usuário
-- Passo 4: correção
-- Passo 5: gravação do arquivo amostral em `_output-xmls/`
-- Passo 6: relatório do arquivo amostral
-- Passo 7: atualizar memória
+Execute o pipeline completo (Passos 1–9 do ORCHESTRATOR) no arquivo amostral:
+- Passo 1: classificação (já executado na Fase 1 — reutilizar resultado, não reexecutar)
+- Passo 2: carregar memória
+- Passo 3: pré-análise
+- Passo 4: validação
+- Passo 5 + 5.1 + 5.2: especialista + pesquisa web + interação com usuário
+- Passo 6: correção
+- Passo 7: gravação do arquivo amostral em `_output-xmls/`
+- Passo 8: relatório do arquivo amostral
+- Passo 9: atualizar memória
 
 **Importante:** interagir com o usuário normalmente nesta fase. Todos os campos irresolvíveis devem ser resolvidos antes de prosseguir para o lote.
 
 ---
 
-## Fase 2 — Geração do Script Python
+## Fase 3 — Geração do Script Python
 
 Após análise amostral completa, gere um script Python parametrizado para aplicar as mesmas correções aos demais arquivos.
 
@@ -240,7 +268,7 @@ if __name__ == "__main__":
 
 ---
 
-## Fase 3 — Aprovação do Plano
+## Fase 4 — Aprovação do Plano
 
 Antes de executar o script no lote, apresente ao usuário:
 
@@ -266,7 +294,7 @@ Aguarde confirmação explícita antes de executar.
 
 ---
 
-## Fase 4 — Execução em Lote
+## Fase 5 — Execução em Lote
 
 Após aprovação:
 
@@ -278,13 +306,13 @@ Após aprovação:
      --report _output-xmls/relatorio-lote.json
    ```
 
-2. O arquivo amostral já foi processado na Fase 1 — o script deve pular arquivos já presentes em `_output-xmls/` (`--skip-existing`) para não reprocessar.
+2. O arquivo amostral já foi processado na Fase 2 — o script deve pular arquivos já presentes em `_output-xmls/` (`--skip-existing`) para não reprocessar.
 
 3. Monitore a saída do script. Se ocorrer erro em algum arquivo → reporte ao usuário e continue os demais.
 
 ---
 
-## Fase 5 — Relatório Consolidado
+## Fase 6 — Relatório Consolidado
 
 Após execução, apresente:
 
